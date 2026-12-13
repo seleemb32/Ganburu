@@ -902,6 +902,7 @@ function RestTimerDock(){
 const I={
   back:()=><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>,
   check:()=><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>,
+  history:()=><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>,
   chevUp:()=><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 15l-6-6-6 6"/></svg>,
   chevDown:()=><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6"/></svg>,
   settings:()=><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>,
@@ -1300,20 +1301,21 @@ function CardioTrack({value,setValue}){
   );
 }
 
-function ExerciseCard({exercise,value,setValue,lastWeights,theme,flat,recovery,onRemove,onAddAfter,onMove,canUp,canDown}){
+function ExerciseCard({exercise,value,setValue,lastWeights,theme,flat,recovery,onRemove,onAddAfter,onMove,canUp,canDown,onHistory}){
   if(!value) return null;
   const showRest=['weight','reps','time','tgu'].includes(exercise.track);
   const wrap=flat?'bg-white p-5 relative overflow-hidden':'bg-white border border-stone-200 rounded-2xl p-5 relative overflow-hidden';
   return(
     <div className={wrap}>
       {!flat&&<div className={`absolute left-0 top-0 bottom-0 w-1 ${theme.stripe}`}/>}
-      {(onMove||onAddAfter||onRemove)&&(()=>{const cb='w-8 h-8 rounded-full bg-white border border-stone-300 text-stone-600 flex items-center justify-center active:bg-stone-100 disabled:opacity-25';const ts={touchAction:'manipulation'};return(
+      {(onMove||onAddAfter||onRemove||onHistory)&&(()=>{const cb='w-8 h-8 rounded-full bg-white border border-stone-300 text-stone-600 flex items-center justify-center active:bg-stone-100 disabled:opacity-25';const ts={touchAction:'manipulation'};return(
         <div className="flex items-center justify-between mb-3 -mt-1">
           <div className="flex items-center gap-1.5">
             {onMove&&<button type="button" disabled={!canUp} onClick={()=>onMove(-1)} aria-label={`Move ${exercise.name} up`} className={cb} style={ts}><I.chevUp/></button>}
             {onMove&&<button type="button" disabled={!canDown} onClick={()=>onMove(1)} aria-label={`Move ${exercise.name} down`} className={cb} style={ts}><I.chevDown/></button>}
           </div>
           <div className="flex items-center gap-1.5">
+            {onHistory&&<button type="button" onClick={onHistory} aria-label={`History for ${exercise.name}`} className={cb} style={ts}><I.history/></button>}
             {onAddAfter&&<button type="button" onClick={onAddAfter} aria-label={`Insert an exercise after ${exercise.name}`} className={cb} style={ts}><I.plus/></button>}
             {onRemove&&<button type="button" onClick={onRemove} aria-label={`Remove ${exercise.name} from this workout`} className={cb} style={ts}><I.x/></button>}
           </div>
@@ -1351,9 +1353,9 @@ function ExerciseCard({exercise,value,setValue,lastWeights,theme,flat,recovery,o
 // ssGroup form one superset block (see groupUnits). Single cards move one unit at
 // a time; a superset block moves as a whole from its header, and its members can
 // swap places inside the block.
-function ExerciseList({exercises,state,setEx,data,theme,recovery,onRemove,onAdd,onAddAfter,onMoveUnit,onMoveWithin}){
+function ExerciseList({exercises,state,setEx,data,theme,recovery,onRemove,onAdd,onAddAfter,onMoveUnit,onMoveWithin,onHistory}){
   const units=groupUnits(exercises);
-  const card=(ex,extra)=><ExerciseCard exercise={ex} value={state.exercises[ex.id]} setValue={p=>setEx(ex.id,p)} lastWeights={ex.track==='weight'?getLastSets(data.sessions,ex.id,ex.sets,'weight'):null} theme={theme} recovery={recovery} onRemove={onRemove?()=>onRemove(ex):undefined} onAddAfter={onAddAfter?()=>onAddAfter(ex):undefined} {...extra}/>;
+  const card=(ex,extra)=><ExerciseCard exercise={ex} value={state.exercises[ex.id]} setValue={p=>setEx(ex.id,p)} lastWeights={ex.track==='weight'?getLastSets(data.sessions,ex.id,ex.sets,'weight'):null} theme={theme} recovery={recovery} onRemove={onRemove?()=>onRemove(ex):undefined} onAddAfter={onAddAfter?()=>onAddAfter(ex):undefined} onHistory={onHistory?()=>onHistory(ex):undefined} {...extra}/>;
   const hb='w-8 h-8 rounded-full bg-white border border-amber-300 text-amber-700 flex items-center justify-center disabled:opacity-25';
   const items=units.map((unit,u)=>{
     const canUp=u>0,canDown=u<units.length-1;
@@ -1405,6 +1407,9 @@ function useSessionEdits(session,state,setState,data){
   };
   const removedTemplate=(session.exercises||[]).filter(e=>(state.removed||[]).includes(e.id));
   const [pendingRemove,setPendingRemove]=useState(null);
+  const [historyFor,setHistoryFor]=useState(null);
+  const [exportOpen,setExportOpen]=useState(false);
+  const exportSheet=exportOpen?<WhoopExportSheet title={session.title} entry={state} exercises={exercises} onClose={()=>setExportOpen(false)}/>:null;
   const anchorRef=useRef(null);
   const openPicker=afterId=>{anchorRef.current=afterId||null;setPickerOpen(true);};
   const addExercise=lib=>{
@@ -1439,7 +1444,7 @@ function useSessionEdits(session,state,setState,data){
       return {...s,...(Array.isArray(s.order)?{order:s.order.filter(id=>id!==ex.id)}:{}),exercises:exs,extras:(s.extras||[]).filter(e=>e.id!==ex.id),removed:isTmpl?[...new Set([...(s.removed||[]),ex.id])]:(s.removed||[])};
     });
   };
-  return {exercises,removedTemplate,addExercise,removeExercise,confirmRemove,pendingRemove,setPendingRemove,openPicker,pickerOpen,setPickerOpen,askPlan,setAskPlan,change,moveUnit,moveWithin};
+  return {exercises,removedTemplate,addExercise,removeExercise,confirmRemove,pendingRemove,setPendingRemove,openPicker,pickerOpen,setPickerOpen,askPlan,setAskPlan,change,moveUnit,moveWithin,historyFor,setHistoryFor,setExportOpen,exportSheet};
 }
 
 function ImportExercisesSheet({data,update,onClose}){
@@ -1488,6 +1493,7 @@ function ImportExercisesSheet({data,update,onClose}){
 
 function ExercisePickerSheet({current,removedTemplate,onAdd,onClose,data,update}){
   const [importOpen,setImportOpen]=useState(false);
+  const [historyFor,setHistoryFor]=useState(null);
   const [cat,setCat]=useState('all');
   const [muscle,setMuscle]=useState('all');
   const [q,setQ]=useState('');
@@ -1545,6 +1551,7 @@ function ExercisePickerSheet({current,removedTemplate,onAdd,onClose,data,update}
                     </div>
                     <div className="text-[11px] text-stone-400 num mt-0.5">{e.scheme}</div>
                   </div>
+                  {data&&<button onClick={()=>setHistoryFor(e)} aria-label={`History for ${e.name}`} className="w-8 h-8 rounded-full bg-white border border-stone-300 text-stone-600 flex items-center justify-center flex-shrink-0"><I.history/></button>}
                   {has?<span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 flex-shrink-0 flex items-center gap-1"><I.check/>In workout</span>:<button onClick={()=>onAdd(e)} className="text-xs text-white bg-blue-900 rounded-full px-3.5 py-1.5 flex-shrink-0 flex items-center gap-1" aria-label={`Add ${e.name}`}><I.plus/>Add</button>}
                 </div>
               );})}
@@ -1553,6 +1560,123 @@ function ExercisePickerSheet({current,removedTemplate,onAdd,onClose,data,update}
         </div>
       </div>
       {importOpen&&<div onClick={e=>e.stopPropagation()}><ImportExercisesSheet data={data} update={update} onClose={()=>setImportOpen(false)}/></div>}
+      {historyFor&&<ExerciseHistorySheet exercise={historyFor} data={data} onClose={()=>setHistoryFor(null)}/>}
+    </div>
+  );
+}
+
+// ── PER-EXERCISE HISTORY ──────────────────────────────────────────────────────
+// Every logged entry (sessions and walks, all programs) that holds data for one
+// exercise id, newest first. Works off the shape of what was logged, not the
+// current track, so old entries still read correctly if a movement changed.
+function loggedHasData(l){
+  if(!l) return false;
+  if(Array.isArray(l.sets)) return l.sets.some(x=>x&&(x.done||x.weight||x.reps||x.seconds||x.value));
+  return !!(l.done||l.completed||l.completedReps||l.duration);
+}
+function exerciseHistory(data,exId){
+  return [...(data.sessions||[]),...(data.walks||[])]
+    .filter(e=>loggedHasData(e.exercises?.[exId]))
+    .sort((a,b)=>{const ad=a.date||'',bd=b.date||'';return ad!==bd?bd.localeCompare(ad):(b.savedAt||'').localeCompare(a.savedAt||'');})
+    .map(e=>{const p=e.program??'ganbaru';return {date:e.date,savedAt:e.savedAt,logged:e.exercises[exId],title:templateFor(p,e)?.title||CUSTOM_SESSIONS.find(c=>c.key===e.sessionKey)?.title||'Workout'};});
+}
+function setLabel(s,l){
+  const w=s.weight??l.weight;
+  if(w) return `${w}kg × ${s.reps||'–'}`;
+  if(s.reps) return `${s.reps} reps`;
+  if(s.seconds) return `${s.seconds} sec`;
+  if(s.value) return `${s.value} ${s.unit||'m'}`;
+  return '–';
+}
+function loggedSummary(l){
+  if(l.duration) return `${l.duration} min${l.distance?` · ${l.distance} km`:''}${l.avgHR?` · avg HR ${l.avgHR}`:''}`;
+  if(l.rounds||l.completed) return `${l.weight?`${l.weight}kg · `:''}${l.completed||0}/${l.rounds||10} rounds`;
+  if(l.completedReps!=null) return `${l.completedReps} intervals`;
+  return l.done?'Completed':'Logged';
+}
+function ExerciseHistorySheet({exercise,data,onClose}){
+  const rows=exerciseHistory(data,exercise.id);
+  const fmt=d=>{try{return new Date(d+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});}catch{return d||'';}};
+  const weights=rows.flatMap(r=>Array.isArray(r.logged.sets)?r.logged.sets.map(x=>parseFloat(x?.weight??r.logged.weight)).filter(n=>n>0):[]);
+  const best=weights.length?Math.max(...weights):null;
+  return(
+    <div style={{position:'fixed',inset:0,zIndex:70,background:'rgba(28,25,23,0.5)',display:'flex',alignItems:'flex-end',justifyContent:'center',padding:12}} onClick={e=>{e.stopPropagation();onClose();}}>
+      <div style={{background:'#fafaf9',borderRadius:20,maxWidth:480,width:'100%',maxHeight:'88vh',display:'flex',flexDirection:'column',overflow:'hidden'}} onClick={e=>e.stopPropagation()}>
+        <div style={{padding:'16px 16px 12px'}} className="flex items-start justify-between gap-3">
+          <div className="min-w-0"><div className="text-[10px] uppercase tracking-widest text-stone-500">Exercise history</div><div className="serif text-xl text-stone-900 leading-tight">{exercise.name}</div>
+            <div className="text-[11px] text-stone-500 num mt-1">{rows.length} time{rows.length===1?'':'s'} logged{best?` · heaviest ${best}kg`:''}</div></div>
+          <button onClick={onClose} className="text-sm text-white bg-blue-900 rounded-full px-4 py-1.5 flex-shrink-0">Done</button>
+        </div>
+        <div style={{flex:1,overflowY:'auto',padding:'0 16px 16px',WebkitOverflowScrolling:'touch'}}>
+          {rows.length===0?<div className="bg-white border border-stone-200 rounded-2xl p-6 text-center text-sm text-stone-500">Nothing logged for this exercise yet.</div>:(
+            <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
+              {rows.map((r,i)=>{const sets=Array.isArray(r.logged.sets)?r.logged.sets:null;return(
+                <div key={(r.savedAt||r.date)+i} className={`px-4 py-3 ${i>0?'border-t border-stone-100':''}`}>
+                  <div className="flex items-baseline justify-between gap-3"><div className="text-sm text-stone-900 num">{fmt(r.date)}</div><div className="text-[11px] text-stone-500 truncate">{r.title}{sets?` · ${sets.length} set${sets.length===1?'':'s'}`:''}</div></div>
+                  {sets?<div className="flex flex-wrap gap-1.5 mt-2">{sets.map((x,j)=><span key={j} className={`text-xs num px-2 py-1 rounded-lg border ${x?.done?'bg-emerald-50 border-emerald-200 text-emerald-900':'bg-stone-50 border-stone-200 text-stone-600'}`}>{setLabel(x||{},r.logged)}</span>)}</div>
+                    :<div className="text-sm text-stone-700 num mt-1">{loggedSummary(r.logged)}</div>}
+                </div>
+              );})}
+            </div>
+          )}
+          {rows.some(r=>Array.isArray(r.logged.sets)&&r.logged.sets.some(x=>!x?.done))&&<div className="text-[11px] text-stone-400 mt-2 px-1">Green sets were ticked as done. Grey sets had numbers entered but were not ticked.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── WHOOP EXPORT ──────────────────────────────────────────────────────────────
+// Plain-text summary of one workout, written to paste into WHOOP's AI: one line
+// per exercise, each completed set spelled out as "8 reps @ 60 kg". Only sets
+// ticked as done are included; if nothing at all was ticked it falls back to
+// every set that has numbers, and says so in the sheet.
+function exportSetText(x,l){
+  const w=x.weight??l.weight;
+  if(w) return `${x.reps||'?'} reps @ ${w} kg`;
+  if(x.reps) return `${x.reps} reps`;
+  if(x.seconds) return `${x.seconds} sec`;
+  if(x.value) return `${x.value} ${x.unit||'m'}`;
+  return 'completed';
+}
+function workoutExportText(title,entry,exercises){
+  const logs=exercises.map(ex=>[ex,entry.exercises?.[ex.id]]).filter(([,l])=>l);
+  const anyDone=logs.some(([,l])=>Array.isArray(l.sets)?l.sets.some(x=>x?.done):!!l.done);
+  const hasNums=x=>x&&(x.weight||x.reps||x.seconds||x.value);
+  const lines=[];
+  logs.forEach(([ex,l])=>{
+    if(Array.isArray(l.sets)){
+      const sets=l.sets.filter(x=>anyDone?x?.done:hasNums(x));
+      if(!sets.length) return;
+      const side=/\/side/.test(ex.scheme||'')?' (reps are per side)':'';
+      lines.push(`${ex.name}: ${sets.length} set${sets.length===1?'':'s'}: ${sets.map(x=>exportSetText(x,l)).join(', ')}${side}`);
+    }else if(anyDone?l.done:loggedHasData(l)){
+      lines.push(`${ex.name}: ${loggedSummary(l)}`);
+    }
+  });
+  let date=entry.date||'';
+  try{date=new Date(entry.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}catch{}
+  const head=[`Workout: ${title}`,`Date: ${date}`];
+  if(entry.duration||entry.distance) head.push(`Walk: ${[entry.duration?`${entry.duration} min`:'',entry.distance?`${entry.distance} km`:''].filter(Boolean).join(', ')}`);
+  return {text:[...head,'',...(lines.length?lines:['No exercises logged yet.'])].join('\n'),count:lines.length,anyDone};
+}
+function WhoopExportSheet({title,entry,exercises,onClose}){
+  const {text,count,anyDone}=workoutExportText(title,entry,exercises);
+  const [status,setStatus]=useState(null);
+  const ref=useRef(null);
+  const fallback=()=>{try{const el=ref.current;el.focus();el.select();el.setSelectionRange(0,text.length);setStatus(document.execCommand('copy')?'copied':'manual');}catch{setStatus('manual');}};
+  const copy=()=>{if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>setStatus('copied'),fallback);else fallback();};
+  return(
+    <div style={{position:'fixed',inset:0,zIndex:70,background:'rgba(28,25,23,0.5)',display:'flex',alignItems:'flex-end',justifyContent:'center',padding:12}} onClick={onClose}>
+      <div style={{background:'#fafaf9',borderRadius:20,maxWidth:480,width:'100%',padding:20,maxHeight:'88vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+        <div className="text-[10px] uppercase tracking-widest text-stone-500 text-center">Export</div>
+        <div className="serif text-xl text-stone-900 text-center mt-1 mb-1">Copy for WHOOP</div>
+        <div className="text-[11px] text-stone-500 text-center mb-3 num">{count} exercise{count===1?'':'s'} · {anyDone?'only sets ticked as done':'no sets ticked, so every set with numbers is included'}</div>
+        <textarea ref={ref} readOnly value={text} className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs focus:outline-none font-mono" style={{minHeight:220}}/>
+        <button onClick={copy} disabled={count===0} className={`w-full rounded-xl py-3 mt-3 text-sm flex items-center justify-center gap-2 disabled:opacity-40 ${status==='copied'?'bg-emerald-600 text-white':'bg-blue-900 text-stone-50'}`}>{status==='copied'?<><I.check/>Copied. Paste it into WHOOP</>:'Copy'}</button>
+        {status==='manual'&&<div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">The phone blocked the automatic copy. The text is selected, so tap Copy in the pop-up above it.</div>}
+        <button onClick={onClose} className="w-full py-3 text-stone-500 text-sm mt-1">Close</button>
+      </div>
     </div>
   );
 }
@@ -1727,14 +1851,17 @@ function DayView({program,slot,cycleDay,editingSavedAt,data,update,setView}){
         :<button onClick={()=>setWorkoutStarted(true)} className="w-full bg-blue-900 text-stone-50 rounded-2xl py-5 mb-4 shadow-lg"><div className="flex items-center justify-center gap-2.5"><div className="w-7 h-7 rounded-full bg-amber-500 flex items-center justify-center text-blue-900"><I.play/></div><span className="serif text-xl">Start workout</span></div><div className="text-[10px] uppercase tracking-widest text-stone-400 mt-1.5">Warm-up starts automatically</div></button>
       )}
       {session.warmup&&<MobilitySection kind="warmup" data={session.warmup} done={state.warmupDone} onToggle={()=>setState(s=>({...s,warmupDone:!s.warmupDone}))} theme={theme} defaultExpanded={!state.warmupDone} autoStart={workoutStarted}/>}
-      <ExerciseList exercises={edits.exercises} state={state} setEx={setEx} data={data} theme={theme} recovery={state.recovery} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin}/>
+      <ExerciseList exercises={edits.exercises} state={state} setEx={setEx} data={data} theme={theme} recovery={state.recovery} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin} onHistory={edits.setHistoryFor}/>
       {edits.pickerOpen&&<ExercisePickerSheet current={edits.exercises} removedTemplate={edits.removedTemplate} onAdd={edits.addExercise} onClose={()=>edits.setPickerOpen(false)} data={data} update={update}/>}
       {edits.pendingRemove&&<RemoveExerciseSheet exercise={edits.pendingRemove} onConfirm={edits.confirmRemove} onClose={()=>edits.setPendingRemove(null)}/>}
+      {edits.historyFor&&<ExerciseHistorySheet exercise={edits.historyFor} data={data} onClose={()=>edits.setHistoryFor(null)}/>}
       {session.cooldown&&<MobilitySection kind="cooldown" data={session.cooldown} done={state.cooldownDone} onToggle={()=>setState(s=>({...s,cooldownDone:!s.cooldownDone}))} theme={theme} defaultExpanded={false}/>}
       <SessionMeta session={state} setSession={setState} theme={theme}/>
       {saveError&&<div className="bg-red-50 border border-red-300 rounded-2xl px-4 py-3 mt-4 flex items-start gap-3"><span className="text-red-700 mt-0.5"><I.warn/></span><div className="text-sm text-red-900">{saveError}</div></div>}
       {edits.askPlan&&<SavePlanSheet title={session.title} change={edits.change} onChoose={save} onClose={()=>edits.setAskPlan(false)}/>}
-      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-blue-900 text-stone-50 rounded-2xl py-4 mt-6 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':isCurrentDay?'Save & advance cycle':standalone?'Save entry':'Save entry (cycle stays)'}</button>
+      {edits.exportSheet}
+      <button onClick={()=>edits.setExportOpen(true)} className="w-full bg-white border border-stone-300 text-stone-800 rounded-2xl py-3.5 mt-6 text-sm flex items-center justify-center gap-2"><I.upload/>Copy for WHOOP</button>
+      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-blue-900 text-stone-50 rounded-2xl py-4 mt-3 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':isCurrentDay?'Save & advance cycle':standalone?'Save entry':'Save entry (cycle stays)'}</button>
     </div>
   );
 }
@@ -1826,14 +1953,17 @@ function WalkView({program,slot,cycleDay,editingSavedAt,data,update,setView}){
         {session.walkNotes&&<div className={`text-xs ${theme.text} opacity-80 pt-1 space-y-1`}>{session.walkNotes.map((n,i)=><div key={i}>· {n}</div>)}</div>}
         <div><label className="text-xs uppercase tracking-wider text-stone-500 block mb-1.5">Notes</label><textarea value={walk.notes} onChange={e=>setWalk(w=>({...w,notes:e.target.value}))} className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm focus:outline-none min-h-[60px]" placeholder="Route, effort, HR…"/></div>
       </div>
-      <div className="mb-4">{edits.exercises.length>0&&<div className="text-xs uppercase tracking-widest text-stone-500 mb-3">After your walk</div>}<ExerciseList exercises={edits.exercises} state={walk} setEx={setWalkEx} data={data} theme={theme} recovery={walk.recovery} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin}/></div>
+      <div className="mb-4">{edits.exercises.length>0&&<div className="text-xs uppercase tracking-widest text-stone-500 mb-3">After your walk</div>}<ExerciseList exercises={edits.exercises} state={walk} setEx={setWalkEx} data={data} theme={theme} recovery={walk.recovery} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin} onHistory={edits.setHistoryFor}/></div>
       {edits.pickerOpen&&<ExercisePickerSheet current={edits.exercises} removedTemplate={edits.removedTemplate} onAdd={edits.addExercise} onClose={()=>edits.setPickerOpen(false)} data={data} update={update}/>}
       {edits.pendingRemove&&<RemoveExerciseSheet exercise={edits.pendingRemove} onConfirm={edits.confirmRemove} onClose={()=>edits.setPendingRemove(null)}/>}
+      {edits.historyFor&&<ExerciseHistorySheet exercise={edits.historyFor} data={data} onClose={()=>edits.setHistoryFor(null)}/>}
       {session.cooldown&&<MobilitySection kind="cooldown" data={session.cooldown} done={walk.cooldownDone} onToggle={()=>setWalk(w=>({...w,cooldownDone:!w.cooldownDone}))} theme={theme} defaultExpanded={false}/>}
       {last&&<div className="mt-4 text-xs text-stone-500 text-center">Last walk: <span className="num text-stone-700">{last.distance}km / {last.duration}min</span> · {last.date}</div>}
       {saveError&&<div className="bg-red-50 border border-red-300 rounded-2xl px-4 py-3 mt-4 flex items-start gap-3"><span className="text-red-700 mt-0.5"><I.warn/></span><div className="text-sm text-red-900">{saveError}</div></div>}
       {edits.askPlan&&<SavePlanSheet title={session.title} change={edits.change} onChoose={save} onClose={()=>edits.setAskPlan(false)}/>}
-      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-blue-900 text-stone-50 rounded-2xl py-4 mt-6 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':isCurrentDay?'Save & advance cycle':'Save entry (cycle stays)'}</button>
+      {edits.exportSheet}
+      <button onClick={()=>edits.setExportOpen(true)} className="w-full bg-white border border-stone-300 text-stone-800 rounded-2xl py-3.5 mt-6 text-sm flex items-center justify-center gap-2"><I.upload/>Copy for WHOOP</button>
+      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-blue-900 text-stone-50 rounded-2xl py-4 mt-3 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':isCurrentDay?'Save & advance cycle':'Save entry (cycle stays)'}</button>
     </div>
   );
 }
@@ -1921,13 +2051,16 @@ function GaitSessionView({phase,editingSavedAt,data,update,setView}){
         <div className={`text-xs uppercase tracking-wider ${theme.text}`}>Logged on</div>
         <input type="date" value={state.date} onChange={e=>setState(s=>({...s,date:e.target.value}))} className="bg-transparent text-sm num focus:outline-none text-right text-stone-900"/>
       </div>
-      <ExerciseList exercises={edits.exercises} state={state} setEx={setEx} data={data} theme={theme} recovery={null} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin}/>
+      <ExerciseList exercises={edits.exercises} state={state} setEx={setEx} data={data} theme={theme} recovery={null} onRemove={edits.removeExercise} onAdd={()=>edits.openPicker(null)} onAddAfter={ex=>edits.openPicker(ex.id)} onMoveUnit={edits.moveUnit} onMoveWithin={edits.moveWithin} onHistory={edits.setHistoryFor}/>
       {edits.pickerOpen&&<ExercisePickerSheet current={edits.exercises} removedTemplate={edits.removedTemplate} onAdd={edits.addExercise} onClose={()=>edits.setPickerOpen(false)} data={data} update={update}/>}
       {edits.pendingRemove&&<RemoveExerciseSheet exercise={edits.pendingRemove} onConfirm={edits.confirmRemove} onClose={()=>edits.setPendingRemove(null)}/>}
+      {edits.historyFor&&<ExerciseHistorySheet exercise={edits.historyFor} data={data} onClose={()=>edits.setHistoryFor(null)}/>}
       <SessionMeta session={state} setSession={setState} theme={theme}/>
       {saveError&&<div className="bg-red-50 border border-red-300 rounded-2xl px-4 py-3 mt-4 flex items-start gap-3"><span className="text-red-700 mt-0.5"><I.warn/></span><div className="text-sm text-red-900">{saveError}</div></div>}
       {edits.askPlan&&<SavePlanSheet title={session.title} change={edits.change} onChoose={save} onClose={()=>edits.setAskPlan(false)}/>}
-      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-emerald-700 text-stone-50 rounded-2xl py-4 mt-6 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':'Save session'}</button>
+      {edits.exportSheet}
+      <button onClick={()=>edits.setExportOpen(true)} className="w-full bg-white border border-stone-300 text-stone-800 rounded-2xl py-3.5 mt-6 text-sm flex items-center justify-center gap-2"><I.upload/>Copy for WHOOP</button>
+      <button onClick={()=>(!isEditing&&edits.change.changed)?edits.setAskPlan(true):save()} disabled={saving} className="w-full bg-emerald-700 text-stone-50 rounded-2xl py-4 mt-3 serif text-lg disabled:opacity-60">{saving?'Saving…':isEditing?'Save changes':'Save session'}</button>
     </div>
   );
 }
@@ -2024,6 +2157,7 @@ function HistoryView({data,update,setView}){
 }
 
 function HistoryDetailView({savedAt,data,setView}){
+  const [exportOpen,setExportOpen]=useState(false);
   const session=data.sessions.find(s=>s.savedAt===savedAt),walk=data.walks.find(w=>w.savedAt===savedAt),item=session||walk;
   if(!item)return<div><TopBar onBack={()=>setView({name:'history'})}/><div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-stone-500">Not found.</div></div>;
   const isWalk=!!walk;const p=item.program??'ganbaru';const isGaitItem=p==='gait';
@@ -2034,7 +2168,8 @@ function HistoryDetailView({savedAt,data,setView}){
   const editTarget=isWalk?'walk':(isGaitItem?'gait-session':'day');
   return(
     <div>
-      <TopBar onBack={()=>setView({name:'history'})} right={<button onClick={()=>setView({name:editTarget,phase:isGaitItem?item.phase:undefined,editingSavedAt:item.savedAt})} className="text-sm text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-3 py-1.5">Edit</button>}/>
+      <TopBar onBack={()=>setView({name:'history'})} right={<div className="flex items-center gap-2"><button onClick={()=>setExportOpen(true)} className="text-sm text-stone-700 bg-white border border-stone-300 rounded-full px-3 py-1.5">Copy for WHOOP</button><button onClick={()=>setView({name:editTarget,phase:isGaitItem?item.phase:undefined,editingSavedAt:item.savedAt})} className="text-sm text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-3 py-1.5">Edit</button></div>}/>
+      {exportOpen&&<WhoopExportSheet title={template?.title||CUSTOM_SESSIONS.find(c=>c.key===item.sessionKey)?.title||'Workout'} entry={item} exercises={histExercises} onClose={()=>setExportOpen(false)}/>}
       <header className="mb-4">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badgeClass}`}>{PROGRAMS[p]?.name}</span>
@@ -2292,7 +2427,7 @@ function HomeView({data,update,setView}){
       {/* Plane 2 · content */}
       <div style={{position:'relative',zIndex:1}}>
         <header className="mb-4 flex items-end justify-between gap-3">
-          <div className="flex items-center gap-3"><DjedMark size={44}/><div><div className="text-[10px] uppercase tracking-[0.2em] text-stone-500 mb-1">Djed V22</div><h1 className="serif text-3xl text-stone-900 leading-tight">Today.</h1></div></div>
+          <div className="flex items-center gap-3"><DjedMark size={44}/><div><div className="text-[10px] uppercase tracking-[0.2em] text-stone-500 mb-1">Djed V24</div><h1 className="serif text-3xl text-stone-900 leading-tight">Today.</h1></div></div>
           <div className="text-xs text-stone-500 num pb-1">{new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div>
         </header>
 
