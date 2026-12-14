@@ -383,7 +383,7 @@ const PROGRAMS={
   ganbaru:{ id:'ganbaru', name:'Ganbaru Method', sessions:GANBARU_SESSIONS, cycleLength:8, hasFixedRest:true },
   // id stays 'rhomboid' so all logged history keeps resolving; only the display name changed.
   rhomboid:{ id:'rhomboid', name:'Injury Modified', get sessions(){return injurySessions();}, cycleLength:4, hasFixedRest:false },
-  gait:{ id:'gait', name:'Gait Corrective', sessions:GAIT_SESSIONS, isPhaseProgram:true },
+  gait:{ id:'gait', name:'Mobility', sessions:GAIT_SESSIONS, isPhaseProgram:true },
 };
 
 // ── IMPORTED SESSIONS (Injury Modified) ─────────────────────────────────────
@@ -391,6 +391,12 @@ const PROGRAMS={
 // here on every render (see App). They are never hard-deleted: "Remove" archives
 // them so logged history still resolves its template by sessionKey.
 let CUSTOM_SESSIONS=[];
+// Mobility workouts (built in the app or imported on the Mobility page) are custom
+// sessions tagged area:'mobility'. They reuse the standalone-session machinery of
+// the Injury program, so they are logged with program 'rhomboid'; areaProg() maps
+// them back to the Mobility page ('gait') for lists, badges and filters.
+const isMobilityKey=key=>CUSTOM_SESSIONS.some(c=>c.key===key&&c.area==='mobility');
+const areaProg=x=>{const p=x?.program??'ganbaru';return p==='rhomboid'&&isMobilityKey(x?.sessionKey)?'gait':p;};
 function injurySessions(){
   const active=CUSTOM_SESSIONS.filter(c=>!c.archived);
   const replaced=[];
@@ -406,7 +412,7 @@ function injurySessions(){
   return [...base,...replaced,...CUSTOM_SESSIONS.map(c=>({...c,custom:true,inCycle:false}))];
 }
 const IMPORT_TRACKS=['weight','reps','time'];
-function parseSessionBlock(text){
+function parseSessionBlock(text,forceArea){
   let raw=String(text||'').trim().replace(/^```[a-zA-Z]*\s*/,'').replace(/```\s*$/,'').trim();
   let p;
   try{p=JSON.parse(raw);}catch{throw new Error('That is not valid JSON. Copy the whole block, including the first { and last }.');}
@@ -417,7 +423,9 @@ function parseSessionBlock(text){
   const key='custom_'+slug;
   let replaces=p.replaces?String(p.replaces).trim():null;
   if(replaces&&!RHOMBOID_SESSIONS.some(s=>s.key===replaces)) throw new Error(`"replaces" must be one of: ${RHOMBOID_SESSIONS.map(s=>s.key).join(', ')}.`);
-  const kind=p.kind?String(p.kind):'hypertrophy';
+  const area=(forceArea==='mobility'||String(p.area||'').trim().toLowerCase()==='mobility')?'mobility':null;
+  if(area) replaces=null;
+  const kind=p.kind?String(p.kind):(area?'corrective':'hypertrophy');
   if(!THEMES[kind]||kind==='rest') throw new Error(`Unknown "kind": ${kind}.`);
   const block=(v,dur)=>{
     if(!v) return null;
@@ -445,7 +453,7 @@ function parseSessionBlock(text){
     if(e.superset) ex.ssGroup='imp_'+String(e.superset);
     return ex;
   });
-  return {key,title,subtitle:String(p.subtitle||''),kind,replaces,warmup:block(p.warmup,p.warmupDuration),cooldown:block(p.cooldown,p.cooldownDuration),exercises,importedAt:new Date().toISOString(),archived:false};
+  return {key,title,subtitle:String(p.subtitle||''),kind,replaces,warmup:block(p.warmup,p.warmupDuration),cooldown:block(p.cooldown,p.cooldownDuration),exercises,importedAt:new Date().toISOString(),archived:false,...(area?{area}:{})};
 }
 
 // Resolves the session template for a logged/edited item regardless of whether
@@ -1491,10 +1499,10 @@ function ImportExercisesSheet({data,update,onClose}){
   );
 }
 
-function ExercisePickerSheet({current,removedTemplate,onAdd,onClose,data,update}){
+function ExercisePickerSheet({current,removedTemplate,onAdd,onClose,data,update,initialCat}){
   const [importOpen,setImportOpen]=useState(false);
   const [historyFor,setHistoryFor]=useState(null);
-  const [cat,setCat]=useState('all');
+  const [cat,setCat]=useState(initialCat||'all');
   const [muscle,setMuscle]=useState('all');
   const [q,setQ]=useState('');
   const inWorkout=new Set(current.map(e=>e.id));
@@ -2107,15 +2115,15 @@ function HistoryView({data,update,setView}){
     ...(data.walks||[]).map(w=>({...w,_kind:'walk'})),
     ...(data.cycleEvents||[]).filter(e=>!['rest','rest_off_cycle'].includes(e.type)).map(e=>({...e,_kind:'event'})),
   ].sort((a,b)=>{const ad=a.date||'',bd=b.date||'';return ad!==bd?bd.localeCompare(ad):(b.savedAt||'').localeCompare(a.savedAt||'');});
-  if(filter!=='all') all=all.filter(x=>progOf(x)===filter);
+  if(filter!=='all') all=all.filter(x=>areaProg(x)===filter);
   const badgeClass=p=>p==='rhomboid'?'text-purple-700 bg-purple-50 border border-purple-200':p==='gait'?'text-emerald-700 bg-emerald-50 border border-emerald-200':'text-blue-700 bg-blue-50 border border-blue-100';
-  const badgeLabel=p=>p==='rhomboid'?'Injury':p==='gait'?'Gait Corrective':'Ganbaru';
+  const badgeLabel=p=>p==='rhomboid'?'Injury':p==='gait'?'Mobility':'Ganbaru';
   return(
     <div>
       <TopBar onBack={()=>setView({name:'home'})}/>
       <header className="mb-4"><div className="text-xs uppercase tracking-widest text-stone-500 mb-2">Log</div><h1 className="serif text-4xl text-stone-900">History</h1></header>
       <div className="flex gap-1.5 mb-5 bg-stone-100 rounded-xl p-1">
-        {[['all','All'],['ganbaru','Ganbaru'],['rhomboid','Injury'],['gait','Gait']].map(([k,l])=>(
+        {[['all','All'],['ganbaru','Ganbaru'],['rhomboid','Injury'],['gait','Mobility']].map(([k,l])=>(
           <button key={k} onClick={()=>setFilter(k)} className={`flex-1 py-2 text-xs rounded-lg ${filter===k?'bg-white text-stone-900 shadow-sm font-medium':'text-stone-500'}`}>{l}</button>
         ))}
       </div>
@@ -2141,7 +2149,7 @@ function HistoryView({data,update,setView}){
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <div className="serif text-lg text-stone-900 truncate">{title}</div>
                 <span className={`text-[10px] uppercase tracking-wider ${t.text} ${t.bg} border ${t.border} px-2 py-0.5 rounded-full flex-shrink-0`}>{t.label}</span>
-                <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full flex-shrink-0 ${badgeClass(p)}`}>{badgeLabel(p)}</span>
+                <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full flex-shrink-0 ${badgeClass(areaProg(s))}`}>{badgeLabel(areaProg(s))}</span>
                 {p==='gait'&&s.phase&&<span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full flex-shrink-0 text-stone-500 bg-stone-100 border border-stone-200 num">Phase {s.phase}</span>}
                 {lowRec&&<span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full flex-shrink-0">Low recovery</span>}
               </div>
@@ -2164,7 +2172,8 @@ function HistoryDetailView({savedAt,data,setView}){
   const template=templateFor(p,item),theme=template?THEMES[template.kind]:THEMES.rest;
   const lowRec=typeof item.recovery==='number'&&item.recovery<50;
   const histExercises=template?sessionExercises(template,item):(item.extras||[]);
-  const badgeClass=p==='rhomboid'?'text-purple-700 bg-purple-50 border border-purple-200':p==='gait'?'text-emerald-700 bg-emerald-50 border border-emerald-200':'text-blue-700 bg-blue-50 border border-blue-100';
+  const bp=areaProg(item);
+  const badgeClass=bp==='rhomboid'?'text-purple-700 bg-purple-50 border border-purple-200':bp==='gait'?'text-emerald-700 bg-emerald-50 border border-emerald-200':'text-blue-700 bg-blue-50 border border-blue-100';
   const editTarget=isWalk?'walk':(isGaitItem?'gait-session':'day');
   return(
     <div>
@@ -2172,7 +2181,7 @@ function HistoryDetailView({savedAt,data,setView}){
       {exportOpen&&<WhoopExportSheet title={template?.title||CUSTOM_SESSIONS.find(c=>c.key===item.sessionKey)?.title||'Workout'} entry={item} exercises={histExercises} onClose={()=>setExportOpen(false)}/>}
       <header className="mb-4">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
-          <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badgeClass}`}>{PROGRAMS[p]?.name}</span>
+          <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full ${badgeClass}`}>{PROGRAMS[bp]?.name}</span>
           {item.cycleDay&&<span className="text-xs uppercase tracking-widest text-stone-500">Day {item.cycleDay}</span>}
           {isGaitItem&&item.phase&&<span className="text-xs uppercase tracking-widest text-stone-500 num">Phase {item.phase} of 3</span>}
           <span className={`text-[10px] uppercase tracking-wider ${theme.text} ${theme.bg} border ${theme.border} px-2 py-0.5 rounded-full`}>{theme.label}</span>
@@ -2311,12 +2320,12 @@ function SettingsView({program,data,update,setView}){
 }
 
 // ── HOME ──────────────────────────────────────────────────────────────────────
-function ImportSessionSheet({data,update,onClose}){
+function ImportSessionSheet({data,update,onClose,area}){
   const [text,setText]=useState('');
   const [parsed,setParsed]=useState(null);
   const [error,setError]=useState('');
   const customs=data.customSessions||[];
-  const preview=()=>{setError('');try{setParsed(parseSessionBlock(text));}catch(e){setParsed(null);setError(e.message||'Could not read that block.');}};
+  const preview=()=>{setError('');try{setParsed(parseSessionBlock(text,area));}catch(e){setParsed(null);setError(e.message||'Could not read that block.');}};
   const existing=parsed?customs.find(c=>c.key===parsed.key):null;
   const displaced=parsed?.replaces?customs.filter(c=>!c.archived&&c.replaces===parsed.replaces&&c.key!==parsed.key):[];
   const replacedTitle=parsed?.replaces?RHOMBOID_SESSIONS.find(s=>s.key===parsed.replaces)?.title:null;
@@ -2335,8 +2344,8 @@ function ImportSessionSheet({data,update,onClose}){
   return(
     <div style={{position:'fixed',inset:0,zIndex:50,background:'rgba(0,0,0,0.5)',display:'flex',alignItems:'flex-end',justifyContent:'center',padding:12}} onClick={onClose}>
       <div style={{background:'#fafaf9',borderRadius:16,maxWidth:448,width:'100%',padding:20,maxHeight:'88vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
-        <div className="text-[10px] uppercase tracking-widest text-stone-500 text-center">Injury Modified</div>
-        <div className="serif text-xl text-stone-900 text-center mt-1 mb-4">Import session</div>
+        <div className="text-[10px] uppercase tracking-widest text-stone-500 text-center">{(area==='mobility'||parsed?.area==='mobility')?'Mobility':'Injury Modified'}</div>
+        <div className="serif text-xl text-stone-900 text-center mt-1 mb-4">{(area==='mobility'||parsed?.area==='mobility')?'Import mobility workout':'Import session'}</div>
         {!parsed?(
           <>
             <textarea value={text} onChange={e=>{setText(e.target.value);setError('');}} className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs focus:outline-none min-h-[180px] font-mono" placeholder='Paste the session block here'/>
@@ -2364,6 +2373,85 @@ function ImportSessionSheet({data,update,onClose}){
         <button onClick={onClose} className="w-full py-3 text-stone-500 text-sm mt-1">Cancel</button>
       </div>
     </div>
+  );
+}
+
+// ── MOBILITY PAGE: workouts beyond the gait phases ───────────────────────────
+function NewWorkoutSheet({data,update,onClose}){
+  const [title,setTitle]=useState('');
+  const [list,setList]=useState([]);
+  const [picker,setPicker]=useState(false);
+  const [error,setError]=useState('');
+  const save=()=>{
+    const t=title.trim();
+    if(!t){setError('Give the workout a name.');return;}
+    if(!list.length){setError('Add at least one exercise.');return;}
+    const slug=t.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'workout';
+    const taken=k=>(data.customSessions||[]).some(c=>c.key===k);
+    let key='custom_'+slug,n=2;
+    while(taken(key)) key=`custom_${slug}_${n++}`;
+    const exercises=list.map(l=>{const {cat,muscles,custom,added,after,...ex}=l;return ex;});
+    update(d=>({...d,customSessions:[...(d.customSessions||[]),{key,title:t,subtitle:'',kind:'corrective',replaces:null,warmup:null,cooldown:null,exercises,area:'mobility',importedAt:new Date().toISOString(),archived:false}]}));
+    onClose();
+  };
+  return(
+    <div style={{position:'fixed',inset:0,zIndex:50,background:'rgba(28,25,23,0.45)',display:'flex',alignItems:'flex-end',justifyContent:'center',padding:12}} onClick={onClose}>
+      <div style={{background:'#fafaf9',borderRadius:20,maxWidth:448,width:'100%',padding:20,maxHeight:'88vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+        <div className="text-[10px] uppercase tracking-widest text-stone-500 text-center">Mobility</div>
+        <div className="serif text-xl text-stone-900 text-center mt-1 mb-4">New workout</div>
+        <input value={title} onChange={e=>{setTitle(e.target.value);setError('');}} placeholder="Workout name" className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none mb-3"/>
+        {list.length>0&&<div className="bg-white border border-stone-200 rounded-2xl overflow-hidden mb-3">
+          {list.map((e,i)=>(
+            <div key={e.id} className={`flex items-center gap-3 pl-4 pr-2 py-2.5 ${i>0?'border-t border-stone-100':''}`}>
+              <span className="text-xs text-stone-400 num w-4">{i+1}</span>
+              <div className="flex-1 min-w-0"><div className="text-sm text-stone-900 truncate">{e.name}</div><div className="text-[11px] text-stone-500 num">{e.scheme}</div></div>
+              <button onClick={()=>setList(x=>x.filter(y=>y.id!==e.id))} className="w-8 h-8 flex items-center justify-center text-stone-400 flex-shrink-0" aria-label={`Take ${e.name} out`}><I.x/></button>
+            </div>
+          ))}
+        </div>}
+        <button onClick={()=>{setError('');setPicker(true);}} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-stone-300 bg-white text-sm text-stone-700"><I.plus/>{list.length?'Add more exercises':'Pick exercises'}</button>
+        {error&&<div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mt-2">{error}</div>}
+        <button onClick={save} className="w-full bg-emerald-700 text-white rounded-xl py-3 mt-3 text-sm">Save workout</button>
+        <button onClick={onClose} className="w-full py-3 text-stone-500 text-sm mt-1">Cancel</button>
+      </div>
+      {picker&&<div onClick={e=>e.stopPropagation()}><ExercisePickerSheet current={list} removedTemplate={[]} onAdd={l=>setList(x=>x.some(e=>e.id===l.id)?x:[...x,l])} onClose={()=>setPicker(false)} data={data} update={update} initialCat="mobility"/></div>}
+    </div>
+  );
+}
+function MobilityWorkouts({data,update,setView}){
+  const [importOpen,setImportOpen]=useState(false);
+  const [newOpen,setNewOpen]=useState(false);
+  const [armed,setArmed]=useState(null);
+  const active=(data.customSessions||[]).filter(c=>!c.archived&&c.area==='mobility');
+  const open=c=>{const slot=slotForKey(PROGRAMS.rhomboid,c.key);if(slot<0)return;setView({name:'day',program:'rhomboid',slot});};
+  // Two taps to remove (no native confirm dialog). Removing archives the workout, so logged history keeps its name.
+  const remove=c=>{if(armed!==c.key){setArmed(c.key);return;}setArmed(null);update(d=>({...d,customSessions:(d.customSessions||[]).map(x=>x.key===c.key?{...x,archived:true,replaces:null,archivedAt:new Date().toISOString()}:x)}));};
+  const lastDone=c=>(data.sessions||[]).filter(s=>s.sessionKey===c.key).map(s=>s.date).sort().pop();
+  const chip='text-xs text-emerald-800 bg-white/80 border border-emerald-200 rounded-full px-3 py-1 flex items-center gap-1 shadow-sm';
+  return(
+    <section className="mb-5">
+      <div className="flex items-baseline justify-between mb-2 px-1"><h2 className="text-[10px] uppercase tracking-[0.2em] text-stone-500">Mobility workouts</h2>
+        <div className="flex items-center gap-1.5"><button onClick={()=>setNewOpen(true)} className={chip}><I.plus/>New</button><button onClick={()=>setImportOpen(true)} className={chip}><I.upload/>Import</button></div></div>
+      {active.length===0?(
+        <div className="glass rounded-2xl p-5 text-center text-sm text-stone-500">No mobility workouts yet. Tap New to build one from the exercise list, or Import to paste one from Claude.</div>
+      ):(
+        <div className="space-y-2.5">
+          {active.map(c=>{const ld=lastDone(c);return(
+            <div key={c.key} className="glass rounded-2xl flex items-center gap-3 pl-4 pr-2 py-3.5">
+              <div className={`w-2 h-10 rounded-full ${(THEMES[c.kind]||THEMES.corrective).stripe} flex-shrink-0`}/>
+              <button onClick={()=>open(c)} className="flex-1 min-w-0 text-left">
+                <div className="serif text-lg text-stone-900 truncate">{c.title}</div>
+                <div className="text-xs text-stone-500 truncate num">{c.exercises.length} exercise{c.exercises.length===1?'':'s'}{c.subtitle?` · ${c.subtitle}`:''}{ld?` · last done ${ld}`:''}</div>
+              </button>
+              {armed===c.key?<button onClick={()=>remove(c)} className="text-xs text-white bg-red-600 rounded-full px-3 py-1.5 flex-shrink-0">Remove?</button>
+                :<button onClick={()=>remove(c)} className="text-stone-400 w-9 h-9 flex items-center justify-center flex-shrink-0" aria-label={`Remove ${c.title}`}><I.x/></button>}
+            </div>
+          );})}
+        </div>
+      )}
+      {newOpen&&<NewWorkoutSheet data={data} update={update} onClose={()=>setNewOpen(false)}/>}
+      {importOpen&&<ImportSessionSheet data={data} update={update} onClose={()=>setImportOpen(false)} area="mobility"/>}
+    </section>
   );
 }
 
@@ -2399,9 +2487,9 @@ function HomeView({data,update,setView}){
   const bonusThisWeek=gaitPhase>1?gaitLogs.filter(s=>s.phase===gaitPhase&&s.date>=weekStart).length:0;
 
   // ── Shared: last logged (works for either kind of program) ─────────────────
-  const allLogs=[...(data.sessions||[]).filter(s=>(s.program??'ganbaru')===program).map(s=>({...s,_w:false})),...(data.walks||[]).filter(w=>(w.program??'ganbaru')===program).map(w=>({...w,_w:true}))].sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''));
+  const allLogs=[...(data.sessions||[]).filter(s=>areaProg(s)===program).map(s=>({...s,_w:false})),...(data.walks||[]).filter(w=>(w.program??'ganbaru')===program).map(w=>({...w,_w:true}))].sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''));
   const last=allLogs[0]||null;
-  const lastTemplate=last?(last._w?{kind:'zone2'}:templateFor(program,last)):null;
+  const lastTemplate=last?(last._w?{kind:'zone2'}:templateFor(last.program??program,last)):null;
   const lastTheme=last?(lastTemplate?THEMES[lastTemplate.kind]:THEMES.rest):null;
   const lastTitle=last?(last._w?'Zone 2 Walk':(lastTemplate?.title||'Session')):null;
   const p=data.progressions;
@@ -2427,7 +2515,7 @@ function HomeView({data,update,setView}){
       {/* Plane 2 · content */}
       <div style={{position:'relative',zIndex:1}}>
         <header className="mb-4 flex items-end justify-between gap-3">
-          <div className="flex items-center gap-3"><DjedMark size={44}/><div><div className="text-[10px] uppercase tracking-[0.2em] text-stone-500 mb-1">Djed V24</div><h1 className="serif text-3xl text-stone-900 leading-tight">Today.</h1></div></div>
+          <div className="flex items-center gap-3"><DjedMark size={44}/><div><div className="text-[10px] uppercase tracking-[0.2em] text-stone-500 mb-1">Djed V25</div><h1 className="serif text-3xl text-stone-900 leading-tight">Today.</h1></div></div>
           <div className="text-xs text-stone-500 num pb-1">{new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div>
         </header>
 
@@ -2442,7 +2530,7 @@ function HomeView({data,update,setView}){
           <div aria-hidden="true" style={{position:'absolute',top:-60,right:-60,width:180,height:180,borderRadius:'50%',background:'rgba(255,255,255,0.12)'}}/>
           <div className="relative">
             <div className="flex items-center justify-between mb-5">
-              <span className="text-[10px] uppercase tracking-[0.2em] text-white/75">{isGait?`Phase ${gaitPhase} of 3`:`Day ${cycleDay} of ${prog.cycleLength}`}</span>
+              <span className="text-[10px] uppercase tracking-[0.2em] text-white/75">{isGait?`Gait corrective · Phase ${gaitPhase} of 3`:`Day ${cycleDay} of ${prog.cycleLength}`}</span>
               {!isGait&&theme&&<span className="text-[10px] uppercase tracking-wider bg-white/15 border border-white/20 rounded-full px-2 py-0.5">{theme.label}</span>}
               {isGait&&(phase1Today?<span className="text-[10px] uppercase tracking-wider bg-white/15 border border-white/20 rounded-full px-2 py-0.5">Done today ✓</span>:<span className="text-[10px] uppercase tracking-wider bg-amber-400 text-emerald-950 rounded-full px-2 py-0.5">Log today</span>)}
             </div>
@@ -2481,8 +2569,10 @@ function HomeView({data,update,setView}){
           </div>
         )}
 
+        {isGait&&<MobilityWorkouts data={data} update={update} setView={setView}/>}
+
         {isRhom&&(()=>{
-          const active=(data.customSessions||[]).filter(c=>!c.archived);
+          const active=(data.customSessions||[]).filter(c=>!c.archived&&c.area!=='mobility');
           const remove=c=>{if(!window.confirm(`Remove "${c.title}"? Your logged workouts stay in History.`))return;update(d=>({...d,customSessions:(d.customSessions||[]).map(x=>x.key===c.key?{...x,archived:true,replaces:null,archivedAt:new Date().toISOString()}:x)}));};
           const open=c=>{const slot=slotForKey(prog,c.key);if(slot<0)return;const inCycle=slot<prog.cycleLength;setView({name:'day',slot,cycleDay:inCycle?slot+1:undefined});};
           return(
@@ -2588,7 +2678,7 @@ function App(){
       <div style={{minHeight:'100vh',background:'#fafaf9',paddingTop:'env(safe-area-inset-top)'}}>
         <div style={{maxWidth:576,margin:'0 auto',padding:'24px 20px',paddingBottom:'calc(env(safe-area-inset-bottom) + 8rem)'}}>
           {view.name==='home'           &&<HomeView {...shared}/>}
-          {view.name==='day'            &&<DayView program={program} slot={view.slot} cycleDay={view.cycleDay} editingSavedAt={view.editingSavedAt} {...shared}/>}
+          {view.name==='day'            &&<DayView slot={view.slot} cycleDay={view.cycleDay} editingSavedAt={view.editingSavedAt} {...shared} program={view.program||program}/>}
           {view.name==='walk'           &&<WalkView program={program} slot={view.slot} cycleDay={view.cycleDay} editingSavedAt={view.editingSavedAt} {...shared}/>}
           {view.name==='gait-session'   &&<GaitSessionView phase={view.phase} editingSavedAt={view.editingSavedAt} {...shared}/>}
           {view.name==='tgu'            &&<TGUView {...shared}/>}
